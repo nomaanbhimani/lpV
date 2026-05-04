@@ -1,0 +1,122 @@
+import re                                                # ← NEW: for text cleaning
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer  # ← NEW: converts text → numbers
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Dense
+from tensorflow.keras.optimizers import Adam
+
+# ── SWAP THIS BLOCK to change dataset ──────────────────────────────────────
+df = pd.read_csv(
+    'IMDB_Dataset.csv',
+    encoding='latin1',
+    on_bad_lines='skip',
+    engine='python'
+)
+df = df.dropna()                             # Remove empty rows
+# ───────────────────────────────────────────────────────────────────────────
+
+print("Dataset shape:", df.shape)
+print("Sentiment counts:")
+print(df['sentiment'].value_counts())
+df.head()
+
+
+# ── SWAP THIS BLOCK for different text datasets ─────────────────────────────
+
+# 3a. Clean text (remove HTML tags, symbols, lowercase)
+def clean_text(text):
+    text = text.lower()
+    text = re.sub(r'<.*?>', '', text)           # Remove HTML tags like <br>
+    text = re.sub(r'[^a-zA-Z ]', '', text)      # Keep only letters and spaces
+    return text
+
+df['review'] = df['review'].apply(clean_text)
+
+# 3b. Encode labels: positive→1, negative→0
+df['sentiment'] = df['sentiment'].map({'positive': 1, 'negative': 0})
+
+# 3c. Convert text to numbers using TF-IDF (5000 most important words)
+vectorizer = TfidfVectorizer(max_features=5000)
+X = vectorizer.fit_transform(df['review']).toarray()  # Shape: (50000, 5000)
+y = df['sentiment'].values
+# ───────────────────────────────────────────────────────────────────────────
+
+print("Feature matrix shape:", X.shape)       # (samples, 5000 word-features)
+print("Label distribution:", np.unique(y, return_counts=True))
+
+# ── COMMON BLOCK ────────────────────────────────────────────────────────────
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+# Note: No StandardScaler here — TF-IDF already normalizes the features
+# ───────────────────────────────────────────────────────────────────────────
+
+print("Train size:", X_train.shape, "Test size:", X_test.shape)
+
+# ── SWAP last layer activation to change task ───────────────────────────────
+model = Sequential([
+    Dense(128, activation='relu', input_shape=(5000,)),  # 5000 = TF-IDF features
+    Dense(64,  activation='relu'),
+    Dense(1,   activation='sigmoid')                     # ← sigmoid for BINARY output
+    # P1 (Regression):  Dense(1)              ← no activation
+    # P3 (Multi-class): Dense(10, activation='softmax')  ← 10 classes
+])
+# ───────────────────────────────────────────────────────────────────────────
+
+model.summary()
+
+# ── SWAP loss/metric when changing task ─────────────────────────────────────
+model.compile(
+    optimizer='adam',
+    loss='binary_crossentropy',              # ← Binary: binary_crossentropy
+    metrics=['accuracy']                     # ← Classification: accuracy
+    # P1 (Regression): loss='mse', metrics=['mae']
+    # P3 (Multi-class): loss='sparse_categorical_crossentropy'
+)
+# ───────────────────────────────────────────────────────────────────────────
+
+# ── COMMON BLOCK ────────────────────────────────────────────────────────────
+history = model.fit(
+    X_train, y_train,
+    epochs=5,                                # ← Fewer epochs for large text datasets
+    batch_size=32,
+    validation_data=(X_test, y_test),        # ← Can use validation_data OR validation_split
+    verbose=1
+)
+# ───────────────────────────────────────────────────────────────────────────
+
+
+loss, accuracy = model.evaluate(X_test, y_test, verbose=0)
+print(f"Test Loss    : {loss:.4f}")
+print(f"Test Accuracy: {accuracy * 100:.2f}%")
+
+# ── SWAP THIS BLOCK for different text input prediction ─────────────────────
+sample_review = ["This movie was absolutely fantastic! Great acting and story."]
+sample_review_clean = [clean_text(r) for r in sample_review]
+sample_vector = vectorizer.transform(sample_review_clean).toarray()
+
+prob = model.predict(sample_vector)[0][0]
+label = "POSITIVE 😊" if prob >= 0.5 else "NEGATIVE 😞"
+print(f"Review: {sample_review[0]}")
+print(f"Confidence: {prob:.2f} → Sentiment: {label}")
+# ───────────────────────────────────────────────────────────────────────────
+
+# ── COMMON BLOCK ────────────────────────────────────────────────────────────
+plt.figure(figsize=(12, 4))
+
+plt.subplot(1, 2, 1)
+plt.plot(history.history['loss'], label='Train Loss')
+plt.plot(history.history['val_loss'], label='Val Loss')
+plt.title('Loss over Epochs'); plt.xlabel('Epoch'); plt.ylabel('Loss'); plt.legend()
+
+plt.subplot(1, 2, 2)
+plt.plot(history.history['accuracy'], label='Train Accuracy')
+plt.plot(history.history['val_accuracy'], label='Val Accuracy')
+plt.title('Accuracy over Epochs'); plt.xlabel('Epoch'); plt.ylabel('Accuracy'); plt.legend()
+
+plt.tight_layout()
+plt.show()
+# ───────────────────────────────────────────────────────────────────────────

@@ -1,0 +1,35 @@
+#include <iostream>
+#include <vector>
+#include <omp.h>
+
+using namespace std;
+
+vector<bool> visited;
+
+void parallelDFS(int curr, vector<int> adj[]) {
+    #pragma omp critical
+    {
+        if (!visited[curr]) {
+            visited[curr] = true;
+            cout << curr << " ";
+        }
+    }
+
+    // Parallelize exploration of different branches
+    #pragma omp parallel for
+    for (int i = 0; i < adj[curr].size(); i++) {
+        int neighbor = adj[curr][i];
+        if (!visited[neighbor]) {
+            parallelDFS(neighbor, adj);
+        }
+    }
+}
+
+int main() {
+    int n = 5;
+    visited.assign(n, false);
+    vector<int> adj[5] = {{1,2}, {0,3,4}, {0}, {1}, {1}};
+    cout << "Parallel DFS: ";
+    parallelDFS(0, adj);
+    return 0;
+}

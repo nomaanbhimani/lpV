@@ -1,0 +1,93 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler        # ← Regression uses StandardScaler
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Dense
+from tensorflow.keras.optimizers import Adam
+
+df = pd.read_csv('1_boston_housing.csv')       # Load local CSV
+
+X = df.drop(columns=['MEDV']).values         # All columns except target → Features
+y = df['MEDV'].values                        # Target column → House price
+# ───────────────────────────────────────────────────────────────────────────
+
+print("Dataset shape:", df.shape)
+print("Features:", df.columns.tolist())
+df.head()
+
+# ── COMMON BLOCK (same in all practicals) ──────────────────────────────────
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+scaler = StandardScaler()                    # ← P2: No scaler needed (TF-IDF handles it)
+X_train = scaler.fit_transform(X_train)      #   P3: Divide by 255.0 instead
+X_test  = scaler.transform(X_test)           #   P4: MinMaxScaler instead
+# ───────────────────────────────────────────────────────────────────────────
+
+print("Train size:", X_train.shape, "Test size:", X_test.shape)
+
+# ── SWAP THIS BLOCK to change model type ───────────────────────────────────
+model = Sequential([
+    Dense(64, activation='relu', input_shape=(X_train.shape[1],)),  # Hidden Layer 1
+    Dense(32, activation='relu'),                                    # Hidden Layer 2
+    Dense(16, activation='relu'),                                    # Hidden Layer 3
+    Dense(1)                                                         # Output: 1 number (price)
+    # ↑ No activation = Linear output → used for REGRESSION
+    # ↑ sigmoid = Binary classification (P2)
+    # ↑ softmax = Multi-class classification (P3)
+])
+# ───────────────────────────────────────────────────────────────────────────
+
+model.summary()
+
+# ── SWAP loss/metrics when changing task type ───────────────────────────────
+model.compile(
+    optimizer=Adam(learning_rate=0.01),
+    loss='mse',                             # ← Regression: mse
+    metrics=['mae']                         # ← Regression: mae
+    # Binary Classification (P2): loss='binary_crossentropy', metrics=['accuracy']
+    # Multi-class (P3):           loss='sparse_categorical_crossentropy', metrics=['accuracy']
+)
+# ───────────────────────────────────────────────────────────────────────────
+
+# ── COMMON BLOCK (same pattern in all practicals) ──────────────────────────
+history = model.fit(
+    X_train, y_train,
+    epochs=100,                             # ← How many times to go through data
+    batch_size=32,                          # ← Process 32 samples at a time
+    validation_split=0.2,                   # ← Hold back 20% of train for validation
+    verbose=1
+)
+# ───────────────────────────────────────────────────────────────────────────
+loss, mae = model.evaluate(X_test, y_test, verbose=0)
+print(f"Test MSE Loss : {loss:.4f}")
+print(f"Test MAE      : ${mae * 1000:.2f}")   # Multiply by 1000 → actual dollar value
+
+sample = X_test[:1]                         # Take first test sample
+prediction = model.predict(sample)
+
+print(f"Actual Price   : ${y_test[0] * 1000:.2f}")
+print(f"Predicted Price: ${prediction[0][0] * 1000:.2f}")
+
+
+# ── COMMON BLOCK (reuse in all practicals, just change metric name) ─────────
+plt.figure(figsize=(12, 4))
+
+plt.subplot(1, 2, 1)
+plt.plot(history.history['loss'], label='Train Loss')
+plt.plot(history.history['val_loss'], label='Val Loss')
+plt.title('Loss over Epochs')
+plt.xlabel('Epoch'); plt.ylabel('Loss'); plt.legend()
+
+plt.subplot(1, 2, 2)
+plt.plot(history.history['mae'], label='Train MAE')          # ← Change to 'accuracy' for P2/P3
+plt.plot(history.history['val_mae'], label='Val MAE')
+plt.title('MAE over Epochs')
+plt.xlabel('Epoch'); plt.ylabel('MAE'); plt.legend()
+
+plt.tight_layout()
+plt.show()
+# ───────────────────────────────────────────────────────────────────────────
